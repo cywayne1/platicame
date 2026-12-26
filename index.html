@@ -40,13 +40,13 @@ input[type=range]{width:100%;height:44px;accent-color:var(--rosa)}
 .stage{background:var(--rosa);color:#fff;position:relative;overflow:hidden;padding-top:env(safe-area-inset-top,0)}
 .stage :focus-visible{outline-color:#fff}
 .flags{display:block;width:100%;height:58px}
-.av{display:block;margin:0 auto;height:auto}
+.av{display:block;margin:0 auto;position:relative}.av img,.av svg{position:absolute;inset:0;width:100%;height:100%}
 .bubble{background:#fff;color:#2b0b24;border-radius:20px;padding:14px 18px;position:relative;text-align:center}
 .bubble .es{font-size:25px;font-weight:700}.bubble .soft{color:#6d4a64}
 .bubble::before{content:"";position:absolute;top:-10px;left:50%;margin-left:-11px;border:11px solid transparent;border-top:0;border-bottom-color:#fff}
-.mouth{transform-origin:100px 118px;transform-box:view-box}
-.talking .mouth{animation:tk .24s infinite alternate}@keyframes tk{from{transform:scaleY(.45)}to{transform:scaleY(1.7)}}
-.eyes{transform-origin:100px 92px;transform-box:view-box;animation:bl 5s infinite}@keyframes bl{0%,96%,100%{transform:scaleY(1)}98%{transform:scaleY(.08)}}
+.mouth{opacity:0;transform-origin:200px 281px;transform-box:view-box}
+.talking .mouth{animation:tk .5s infinite}@keyframes tk{0%,100%{opacity:1;transform:scaleY(.5)}30%{opacity:1;transform:scaleY(1)}55%{opacity:1;transform:scaleY(.38)}78%{opacity:1;transform:scaleY(.8)}}
+.lids{opacity:0;animation:bl 5s infinite steps(1)}@keyframes bl{0%,95%,100%{opacity:0}96%,98%{opacity:1}}
 
 nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom,0);z-index:5}
 nav button{flex:1;max-width:136px;min-height:62px;font-size:13px;font-weight:700;color:var(--soft);display:grid;justify-items:center;align-content:center;gap:2px;border-radius:0}

@@ -16,6 +16,10 @@ The app must be served from an `https://` address. Phones block the microphone w
 
 Older iPhones may not show that switch. If the microphone fails from the icon, open the address in Safari. Safari can clear a site's saved data after a week without use, so copy your progress code from the Progress tab now and then.
 
+## If the iPhone microphone hears nothing
+
+Recent iOS versions have a Safari bug (WebKit 321436) where the mic turns on but no words arrive. The app works around it by saying "Dime" and listening the moment that ends. If the mic is already stuck, close Safari completely and open it again. The keyboard's own microphone also works in every exercise.
+
 ## What works where
 
 - Lessons, role-plays, review and progress work offline after the first visit.
