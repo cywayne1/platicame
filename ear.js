@@ -16,7 +16,7 @@ const lp=(d,o,V,id)=>{let m=-1e9;for(let k=0;k<V;k++)if(d[o+k]>m)m=d[o+k];let z=
 async function greedy(enc){const st=START(),ids=[...st];for(let n=0;n<18;n++){const{d,V}=await decode(enc,ids),o=(ids.length-1)*V;let b=EOT,m=-1e9;for(let k=0;k<=EOT;k++){if(n===0&&(k===EOT||k===220))continue;if(d[o+k]>m){m=d[o+k];b=k}}if(b===EOT)break;ids.push(b)}return asr.tokenizer.decode(ids.slice(st.length),{skip_special_tokens:true}).trim()}
 async function fit(enc,phrase){const st=START(),ids=[...st],own=[],words=phrase.replace(/[¿?¡!.,…]/g,' ').trim().split(/\s+/);words.forEach((w,i)=>{for(const t of asr.tokenizer.encode(' '+w,{add_special_tokens:false})){ids.push(t);own.push(i)}});
  const A=await decode(enc,ids),B=await decode(quietEnc,ids),r=words.map(()=>[0,0,0]);own.forEach((w,i)=>{const o=(st.length-1+i)*A.V,id=ids[st.length+i],a=lp(A.d,o,A.V,id),b=lp(B.d,o,B.V,id);r[w][0]+=a;r[w][1]+=b;r[w][2]++});return words.map((w,i)=>({w,a:r[i][0],q:r[i][1],n:r[i][2]}))}
-async function hear(pcm,phrases){if(quietFor!==name){quietEnc=await encode(new Float32Array(16000));quietFor=name}const enc=await encode(pcm),fits=[];for(const p of phrases||[])fits.push(await fit(enc,p));return{fits,text:await greedy(enc)}}
+async function hear(pcm,phrases){if(quietFor!==name){quietEnc=await encode(new Float32Array(16000));quietFor=name}const enc=await encode(pcm),fits=[];for(const p of phrases||[])fits.push(await fit(enc,p));const ok=fits.findIndex(f=>f.filter(x=>(x.a-x.q)/x.n>=.9||(x.a/x.n>-.35&&x.a-x.q>-.3)).length/f.length>=.99);return{fits,text:ok>=0?phrases[ok]:await greedy(enc)}}
 let chain=Promise.resolve();
 onmessage=({data:m})=>{chain=chain.then(async()=>{try{
  if(m.t==='load'){await load(m.model);postMessage({t:'ready'})}

@@ -23,7 +23,7 @@ const merge=(a,b)=>{const n=a.updated>=b.updated?a:b,o=n===a?b:a,m=Object.assign
  for(const k in n.log){const x=n.log[k],y=o.log[k]||{s:0,c:0};m.log[k]={s:Math.max(x.s,y.s),c:Math.max(x.c,y.c)}}return m};
 const bump=ok=>{const l=S.log[day()]||(S.log[day()]={s:0,c:0});l.s++;if(ok)l.c++;save()};
 const streak=()=>{let n=0,o=S.log[day()]?.s?0:-1;while(S.log[day(o)]?.s){n++;o--}return n};
-const T=()=>TUTORS.find(t=>t.k===S.tutor)||TUTORS[0],look=t=>({...(S.looks[t.k]||t.look),g:t.g,age:t.age,f:t.f}),name=()=>S.name||'Alex';
+const T=()=>TUTORS.find(t=>t.k===S.tutor)||TUTORS[0],look=t=>({...(S.looks[t.k]||t.look),g:t.g,age:t.age,f:t.f,k:t.k}),name=()=>S.name||'Alex';
 const R=s=>S.region==='es'&&SPAIN[s]||s;
 const split=(s,raw)=>{const [es,en]=R(s).split('|');const f=x=>x.replaceAll('{n}',name());return{es:raw?es:f(es),en:f(en),key:es.replaceAll('{n}','')}};
 
@@ -56,9 +56,9 @@ const pickVoice=t=>{const v=S.voice[t.k]||{};if(v.uri?.startsWith('c:'))return n
  return [...voices].map(x=>{const l=x.lang.replace('_','-');let p=l===t.lang?6:(t.lang!=='es-ES'&&l!=='es-ES'?2:0);const g=FEM.test(x.name)?'f':MAS.test(x.name)?'m':'';p+=g===t.g?3:g?-1:0;return{x,p}}).sort((a,b)=>b.p-a.p)[0]?.x};
 const CV=['buttery','airy','glassy','rounded'],CD={lucia:'buttery',mateo:'rounded',carmen:'glassy',diego:'rounded',rosa:'buttery',ines:'airy',javi:'rounded',manuel:'rounded'};
 const useClaude=t=>{const u=S.voice[t.k]?.uri;return tts&&(u?.startsWith('c:')||(!voices.length&&!u))};
-const hush=()=>{speakId++;document.body.classList.remove('talking');try{synth?.cancel()}catch(e){}try{tts?.stop()}catch(e){}};
+const hush=()=>{speakId++;document.body.classList.remove('talking');H3.live?.talk('');try{synth?.cancel()}catch(e){}try{tts?.stop()}catch(e){}};
 async function say(text,{slow=1,tutor=T()}={}){hush();const id=speakId;if(IOS&&busyRec){await micFree();if(id!==speakId)return true}const t=tutor,v=S.voice[t.k]||{},rate=(v.rate||t.rate)*slow;let ok=false;
- const on=()=>{if(id===speakId)document.body.classList.add('talking')},off=()=>{if(id===speakId)document.body.classList.remove('talking')};
+ const on=()=>{if(id===speakId){document.body.classList.add('talking');H3.live?.talk(text,rate)}},off=()=>{if(id===speakId){document.body.classList.remove('talking');H3.live?.talk('')}};
  if(useClaude(t)){on();try{await tts.speak(text,{voice:v.uri?.slice(2)||CD[t.k],rate:Math.max(.7,Math.min(1.5,rate)),language:'es'});ok=true}catch(e){if(id!==speakId)return true}off();if(ok)return true}
  if(!synth)return off(),noVoice();
  ok=await new Promise(res=>{const u=new SpeechSynthesisUtterance(text),x=pickVoice(t);if(x)u.voice=x;u.lang=x?x.lang.replace('_','-'):t.lang==='es-ES'?'es-ES':'es-MX';u.rate=Math.max(.5,rate);u.pitch=v.pitch||t.pitch;
@@ -91,13 +91,44 @@ async function listen(onInterim,onReady){
  const lim=setTimeout(()=>{if(IOS){if(!last)err='deaf';finish()}else try{r.stop()}catch(e){finish()}},IOS?9000:14000);
  try{r.start();onReady?.()}catch(e){busyRec=null;err='not-allowed';finish()}})}
 
+/* ---- The app's own listener (ear.js): used where the browser's speech service is missing or broken, as on recent iPhones ---- */
+const OWN=!IN_CLAUDE&&(IOS||!SR)&&!!navigator.mediaDevices?.getUserMedia&&'Worker'in window;
+if(OWN){mic='on';micWhy=''}else if(IOS&&IN_CLAUDE)typing=true;
+const ownEar={w:null,ready:false,p:null,pc:0,cb:{},n:0,
+ load(){if(this.p)return this.p;let crash=0;try{crash=+localStorage.getItem('ear-try')||0;localStorage.setItem('ear-try',crash+1)}catch(e){}
+  if(crash>=3){this.p=null;return Promise.reject(new Error('memory'))}const model=crash>=1?'onnx-community/whisper-tiny':'onnx-community/whisper-base';navigator.storage?.persist?.().catch(()=>{});
+  return this.p=new Promise((ok,no)=>{const w=this.w=new Worker('./ear.js',{type:'module'}),bad=m=>{this.p=null;this.ready=false;w.terminate();try{localStorage.setItem('ear-try',crash)}catch(e){}no(new Error(m))};w.onerror=e=>bad(e.message||'worker');
+   w.onmessage=({data:d})=>{if(d.t==='progress'){this.pc=d.pc;const l=$('#live');if(l&&l.dataset.wait)l.textContent=`Getting ready, first time only: ${d.pc}% of ${d.mb||80} MB`}
+    else if(d.t==='ready'){this.ready=true;S.ear=1;save();this.mark(0);ok()}else if(d.t==='text'){this.mark(0);this.cb[d.id]?.(d);delete this.cb[d.id]}else if(d.t==='error'){if(d.stage==='load')bad(d.message);else{this.cb[d.id]?.({text:'',fits:[],err:d.message});delete this.cb[d.id]}}};w.postMessage({t:'load',model})})},
+ mark(n){try{localStorage.setItem('ear-try',n)}catch(e){}},
+ hear(pcm,phrases){const id=++this.n;this.mark(1);return new Promise(r=>{this.cb[id]=r;this.w.postMessage({t:'hear',id,pcm,phrases},[pcm.buffer])})}};
+addEventListener('pagehide',()=>{if(ownEar.ready||!ownEar.p)return;try{localStorage.setItem('ear-try',Math.max(0,(+localStorage.getItem('ear-try')||1)-1))}catch(e){}});
+/* Records until you stop talking. Returns 16 kHz sound, or why there is none. */
+async function record(onLevel){const AC=window.AudioContext||window.webkitAudioContext,ac=new AC();let st;try{ac.resume?.();st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){ac.close();return{err:e.name==='NotAllowedError'?'not-allowed':'audio-capture'}}
+ await ac.resume?.();const src=ac.createMediaStreamSource(st),sp=ac.createScriptProcessor(2048,1,1),buf=[],rate=ac.sampleRate;let n=0,floor=.004,cal=[],spoke=0,last=0,done;
+ const end=new Promise(r=>done=r);finishNow=()=>done('tap');sp.onaudioprocess=e=>{const d=e.inputBuffer.getChannelData(0);buf.push(d.slice());n+=d.length;let s=0;for(let i=0;i<d.length;i+=2)s+=d[i]*d[i];const v=Math.sqrt(s*2/d.length),t=n/rate;if(t<.3){cal.push(v);floor=Math.max(.0015,Math.min(.02,cal.reduce((a,b)=>a+b,0)/cal.length))}onLevel(Math.min(1,v*9));
+  if(v>Math.max(.009,floor*2.6)){if(!spoke)spoke=t;last=t}if(spoke&&last-spoke>.12&&t-last>1)done('pause');if(!spoke&&t>6)done('quiet');if(t>11)done('long')};src.connect(sp);sp.connect(ac.destination);onLevel(0);
+ const why=await end;finishNow=null;sp.onaudioprocess=null;src.disconnect();sp.disconnect();st.getTracks().forEach(t=>t.stop());ac.close();if(why==='quiet'||!n)return{err:'no-speech'};
+ const all=new Float32Array(n);let o=0;for(const b of buf){all.set(b,o);o+=b.length}const from=Math.max(0,Math.floor(((spoke||.3)-.35)*rate)),cut=all.subarray(from);let mx=0;for(const v of cut)mx=Math.max(mx,Math.abs(v));if(mx<.004)return{err:'no-speech'};
+ const len=Math.ceil(cut.length*16000/rate),oc=new OfflineAudioContext(1,len,16000),ab=oc.createBuffer(1,cut.length,rate);ab.copyToChannel(cut,0);const s=oc.createBufferSource(),g=oc.createGain();g.gain.value=Math.min(12,.7/mx);s.buffer=ab;s.connect(g);g.connect(oc.destination);s.start();return{pcm:(await oc.startRendering()).getChannelData(0).slice()}}
+const phrasesNow=()=>run?.kind==='scene'?scene().turns[run.i][1].map(x=>split(x).es):run?.kind==='free'?[]:[target().es];
+async function ownListen(){hush();const L=t=>{const l=$('#live');if(l){delete l.dataset.wait;l.textContent=t}};
+ if(!ownEar.ready){const l=$('#live');if(l){l.dataset.wait=1;l.textContent='Getting ready, first time only…'}try{await ownEar.load()}catch(e){return{alts:[],err:'own'}}L('Ready. Tap the microphone and speak');return{alts:[],err:'ready'}}
+ const b=$('#micb');b?.classList.add('on');L('Speak now…');const r=await record(v=>{const m=$('#micb');if(m)m.style.transform=`scale(${1+v*.22})`});if(b){b.classList.remove('on');b.style.transform=''}if(r.err)return{alts:[],err:r.err};L('Checking what you said…');
+ const h=await ownEar.hear(r.pcm,phrasesNow());return{alts:h.text?[h.text]:[],fits:h.fits,err:h.text?'':'no-speech'}}
+/* Turn the listener's word-by-word fit into the same result as the browser's recognizer. */
+const wordOk=x=>(x.a-x.q)/x.n>=.9||(x.a/x.n>-.35&&x.a-x.q>-.3);
+const fitScore=(key,f)=>{const want=norm(key),hit=[];let k=0;for(const x of f){const n=norm(x.w);if(n.length&&n[0]===want[k]){for(const _ of n)hit.push(wordOk(x));k+=n.length}}while(hit.length<want.length)hit.push(false);return{hit,score:hit.length?hit.filter(Boolean).length/hit.length:0}};
+const judge=(key,r,i=0)=>{const b=best(key,r.alts);if(!r.fits?.[i])return b;const f=fitScore(key,r.fits[i]);return f.score>=b.score?{...f,heard:b.heard||r.alts[0]||''}:b};
+
 /* Shared speaking control. onHeard gets {alts} or {self:true}. */
 let onHeard=null,busyMic=false,typing=false;
-const micBox=(hint='Tap, then speak')=>typing||mic==='off'?`<div>${mic==='off'?`<p class="small soft" style="margin-bottom:10px">${esc(micWhy)}</p>`:''}${`<p class="small soft" style="margin-bottom:10px">Tap the box, switch to your Spanish keyboard, tap its microphone and speak. Then tap Check.</p>`}
+const micBox=(hint=OWN&&!S.ear?'Tap to switch on listening. First time only: an 80 MB download, so use Wi-Fi':'Tap, then speak')=>typing||mic==='off'?`<div>${mic==='off'?`<p class="small soft" style="margin-bottom:10px">${esc(micWhy)}</p>`:''}${`<p class="small soft" style="margin-bottom:10px">Tap the box, switch to your Spanish keyboard, tap its microphone and speak. It checks itself when you get it right.</p>`}
  <form data-f="typed" class="row" style="flex-wrap:nowrap"><input type="text" id="typed" lang="es" autocomplete="off" autocapitalize="off" placeholder="Speak or type in Spanish" aria-label="Your Spanish"><button class="alt">Check</button></form>
  <div class="row" style="margin-top:10px;justify-content:center"><button class="txt" data-a="self">I said it aloud</button>${mic==='on'?'<button class="txt" data-a="typeoff">Use the microphone</button>':''}</div></div>`
  :`<div class="c"><button class="mic" data-a="mic" id="micb" aria-label="Speak">${ic('mic')}</button><p id="live" aria-live="polite" class="soft">${hint}</p><button class="txt" data-a="typeon">Mic not working? Use the keyboard</button></div>`;
-async function doMic(){if(finishNow){finishNow();return}if(busyMic||!onHeard)return;busyMic=true;keep();if(!IOS)$('#micb')?.classList.add('on');const l=$('#live');if(l)l.textContent=IOS?'Wait for “Dime”, then speak':'Listening… tap again when you finish';
+async function doMic(){if(finishNow){finishNow();return}
+ if(OWN){if(busyMic||!onHeard)return;busyMic=true;keep();const cb=onHeard,r=await ownListen();busyMic=false;if(cb!==onHeard)return;if(r.alts.length)return cb(r);const l=$('#live');if(r.err==='ready')return;if(r.err==='no-speech'){if(l)l.textContent='I didn’t hear anything. Tap and try again.';return}typing=true;if(r.err==='not-allowed')micWhy='';draw();return toast(r.err==='not-allowed'?'The microphone is blocked. In Safari, tap the page menu beside the address, then Website Settings, and allow the microphone.':'Listening couldn’t start on this phone. The keyboard microphone works here.')}if(busyMic||!onHeard)return;busyMic=true;keep();if(!IOS)$('#micb')?.classList.add('on');const l=$('#live');if(l)l.textContent=IOS?'Wait for “Dime”, then speak':'Listening… tap again when you finish';
  const cb=onHeard,r=await listen(t=>{const l=$('#live');if(l)l.textContent=t},()=>{$('#micb')?.classList.add('on');if(IOS){const l=$('#live');if(l)l.textContent='Speak now…'}});busyMic=false;if(cb!==onHeard)return;$('#micb')?.classList.remove('on');
  if(r.alts.length)return cb(r);
  if(r.err==='deaf'&&++deaf>1){typing=true;draw();return toast('Your iPhone’s microphone is stuck. Use the keyboard microphone for now. To fix it, close Safari completely and open it again.')}
@@ -111,15 +142,15 @@ function draw(){onHeard=null;const full=run||!S.on;nav.hidden=full;
  nav.innerHTML=TABS.map(([k,t])=>`<button data-a="tab" data-v="${k}" ${view===k?'aria-current="page"':''}>${ic(k)}${t}</button>`).join('');
  app.style.height=full?'100%':'';app.className=full?'':'view';
  app.innerHTML=!S.on?welcome():run?(run.kind==='scene'||run.kind==='free'?chatView():stepView()):V[view]();
- const b=$('#log');if(b)window.scrollTo(0,document.body.scrollHeight)}
+ for(const e of app.querySelectorAll('.stage'))if(e.querySelector('.av'))e.style.backgroundImage=room(T().k);mount3d();const b=$('#log');if(b)window.scrollTo(0,document.body.scrollHeight)}
 const go=v=>{view=v;run=null;hush();forget();draw();scrollTo(0,0)};
-const stage=(inner,w=190)=>`<div class="stage">${FLAGS}<div class="wrap" style="padding-top:0;padding-bottom:22px">${avatar(look(T()),w)}${inner}</div></div>`;
+const stage=(inner,w=250)=>`<div class="stage">${FLAGS}<div class="wrap" style="padding-top:0;padding-bottom:22px">${avatar(look(T()),w)}${inner}</div></div>`;
 const seg=(a,cur,opts)=>`<div class="seg">${opts.map(([v,t])=>`<button data-a="${a}" data-v="${v}" aria-pressed="${String(v)===String(cur)}">${t}</button>`).join('')}</div>`;
 const regionPick=()=>seg('region',S.region,[['es','Spain'],['la','Latin America']]);
 const people=()=>{const g=f=>cards(TUTORS.filter(f)),es=`<h3 style="margin-top:18px">From Spain</h3>${g(inSpain)}`,la=`<h3 style="margin-top:22px">From Latin America</h3>${g(t=>!inSpain(t))}`;return S.region==='es'?es+la:la+es};
-const cards=a=>`<div class="people">${a.map(t=>`<button class="person" data-a="tutor" data-v="${t.k}" aria-pressed="${t.k===S.tutor}">${avatar(look(t),108)}<b>${t.n}</b>${t.from}<br><span class="soft">${t.about}</span></button>`).join('')}</div>`;
+const cards=a=>`<div class="people">${a.map(t=>`<button class="person" data-a="tutor" data-v="${t.k}" aria-pressed="${t.k===S.tutor}">${avatar(look(t),108,'still')}<b>${t.n}</b>${t.from}<br><span class="soft">${t.about}</span></button>`).join('')}</div>`;
 
-function welcome(){return stage(`<h1 class="c">Speak Spanish today</h1><p class="c" style="margin-top:6px">Your first words come out loud, two minutes from now.</p>`,180)+
+function welcome(){return stage(`<h1 class="c">Speak Spanish today</h1><p class="c" style="margin-top:6px">Your first words come out loud, two minutes from now.</p>`,250)+
  `<div class="wrap"><h2>Which Spanish?</h2><p class="soft" style="margin:4px 0 12px">This sets the words you learn, how you say “you all”, and the role-plays.</p>${regionPick()}<h2 style="margin-top:28px">Choose your instructor</h2><p class="soft">Tap one to hear them. You can change their look and voice later.</p>${people()}
  <label class="f" for="nm">Your first name</label><input type="text" id="nm" autocomplete="given-name" maxlength="24" value="${esc(S.name)}">
  <h3 style="margin:22px 0 8px">How much a day?</h3>${seg('daily',S.daily,[[5,'5 phrases'],[10,'10 phrases'],[20,'20 phrases'],[40,'40 phrases']])}
@@ -138,7 +169,7 @@ review(){const d=due(),known=Object.keys(S.srs).filter(phrase);
  <div class="wrap"><h2>Phrasebook</h2><label class="f" for="q">Search Spanish or English</label><input type="text" id="q" autocomplete="off"><div id="book" style="margin-top:10px">${book('')}</div></div>`},
 coach(){const t=T(),l=look(t),v=S.voice[t.k]||{},cur=v.uri||'',sw=(k,arr)=>`<div class="sw">${arr.map((c,i)=>`<button data-a="look" data-k="${k}" data-v="${i}" aria-pressed="${l[k]===i}" aria-label="${k} ${i+1}" style="background:${c}"></button>`).join('')}</div>`;
  const opts=[['',`Best match for ${t.n}`],...voices.map(x=>[x.voiceURI,`${x.name.replace(/\s*\(.*?\)/g,'')} (${x.lang.replace('_','-')})`]),...(tts?CV.map(c=>['c:'+c,`Claude voice: ${c}`]):[])];
- return stage(`<h1 class="c">${esc(t.n)}</h1><p class="c">${esc(t.from)}. ${esc(t.about)}.</p><button class="big" data-a="hear" style="margin-top:16px">Hear ${esc(t.n)}</button>`,200)+
+ return stage(`<h1 class="c">${esc(t.n)}</h1><p class="c">${esc(t.from)}. ${esc(t.about)}.</p><button class="big" data-a="hear" style="margin-top:16px">Hear ${esc(t.n)}</button>`,270)+
  `<div class="wrap"><h2>Which Spanish?</h2><p class="soft" style="margin:4px 0 12px">This sets the words you learn, how you say “you all”, and the role-plays. Your instructor sets the accent.</p>${regionPick()}<h2 style="margin-top:30px">Instructor</h2>${people()}
  <h2 style="margin-top:34px">Voice</h2><label class="f" for="vsel">Speaker and accent</label><select id="vsel">${opts.map(([k,n])=>`<option value="${esc(k)}" ${k===cur?'selected':''}>${esc(n)}</option>`).join('')}</select>
  ${voices.length?'':'<p class="small soft" style="margin-top:8px">Your phone hasn’t listed any Spanish voices. You can add them in your phone’s text-to-speech settings.</p>'}
@@ -151,7 +182,7 @@ me(){const d=[-6,-5,-4,-3,-2,-1,0].map(o=>{const k=day(o),x=new Date();x.setDate
  <div class="wrap"><h2>This week</h2><div class="week">${d.map(x=>`<div><b>${x.n||''}</b><i style="height:${x.n/mx*120}px"></i>${x.w}</div>`).join('')}</div>
  <h2>Settings</h2><label class="f" for="nm">Your first name</label><input type="text" id="nm" maxlength="24" value="${esc(S.name)}"><h3 style="margin:20px 0 8px">Daily goal</h3>${seg('daily',S.daily,[[5,'5'],[10,'10'],[20,'20'],[40,'40']])}
  <h2 style="margin-top:34px">Move to another phone</h2><p class="soft" style="margin:4px 0 12px">Copy your progress here, then paste it into Platícame on the other phone.</p><textarea id="bk" rows="3" aria-label="Progress code" placeholder="Paste a progress code"></textarea><div class="row" style="margin-top:10px"><button class="alt" data-a="copy">Copy my progress</button><button class="alt" data-a="paste">Load pasted code</button></div>
- <h2 style="margin-top:34px">About</h2><p style="margin-top:4px">Platícame is free, open source software under the MIT licence. Speech checking uses your browser’s own recognizer, which may send audio to Apple or Google. It checks whether your words were understood, not your accent.</p>
+ <h2 style="margin-top:34px">About</h2><p style="margin-top:4px">Platícame is free, open source software under the MIT licence. Speech checking uses your browser’s own recognizer, which may send audio to Google. On iPhone, the app listens by itself and your voice never leaves the phone. It checks whether your words were understood, not your accent.</p>
  <button class="txt" data-a="wipe" style="color:var(--bad);margin-top:14px;padding-left:0">${wipe?'Tap again to erase all progress':'Erase all progress'}</button></div>`}};
 let wipe=false;
 const book=q=>{const n=norm(q).join(' '),r=LES.flatMap(l=>l.p.map((_,i)=>phrase(l.id+'-'+i))).filter(p=>!n||(norm(p.es).join(' ')+' '+norm(p.en).join(' ')).includes(n));return r.slice(0,n?80:24).map(p=>`<div class="phr"><button data-a="say" data-v="${esc(p.es)}" aria-label="Hear ${esc(p.es)}">${ic('play')}</button><div><p class="es" style="font-size:19px;font-weight:600">${esc(p.es)}</p><p class="small soft">${esc(p.en)}</p></div></div>`).join('')+(!n&&r.length>24?`<p class="soft small" style="padding:14px 0">Search to find any of the ${r.length} phrases.</p>`:'')||'<p class="soft">No phrase matches that.</p>'};
@@ -172,10 +203,10 @@ const top=pct=>`<div class="top"><button data-a="quit" aria-label="Close">${ic('
 const hearRow=(txt,slow=true)=>`<div class="row" style="justify-content:center"><button class="alt row" data-a="say" data-v="${esc(txt)}">Hear it</button>${slow?`<button class="alt" data-a="slow" data-v="${esc(txt)}">Slower</button>`:''}</div>`;
 function stepView(){
  if(run.i>=run.steps.length){const bad=[...new Map(run.res.filter(x=>x.s!=null&&x.s<.75).map(x=>[x.es,x])).values()];
-  return`<div class="run"><div class="stage">${FLAGS}<div class="wrap c" style="padding-top:0">${avatar(look(T()),190)}<h1>${T().yes[0]}</h1><p style="margin-top:6px">${esc(T().n)} understood ${run.avg}% of what you said, across ${run.res.length} turns.</p></div></div><div class="act">
+  return`<div class="run"><div class="stage">${FLAGS}<div class="wrap c" style="padding-top:0">${avatar(look(T()),230)}<h1>${T().yes[0]}</h1><p style="margin-top:6px">${esc(T().n)} understood ${run.avg}% of what you said, across ${run.res.length} turns.</p></div></div><div class="act">
   ${bad.length?`<h2>Say these once more</h2>${bad.map(x=>`<div class="phr"><button data-a="say" data-v="${esc(x.es)}" aria-label="Hear it">${ic('play')}</button><div><p class="es" style="font-size:19px;font-weight:600">${esc(x.es)}</p><p class="small soft">${esc(x.en)}</p></div></div>`).join('')}`:'<p class="c soft">Every phrase came through clearly. They’ll return in Review so they stick.</p>'}
   <button class="big" data-a="tab" data-v="${run.kind==='review'?'review':'learn'}" style="margin-top:auto">Done</button>${run.kind==='lesson'?`<button class="alt" data-a="again">Repeat this lesson</button>`:''}</div></div>`}
- const s=run.steps[run.i],l=LES.find(x=>x.id===run.id),t=s.t==='tip'?null:target(),f=run.fb,av=avatar(look(T()),150);
+ const s=run.steps[run.i],l=LES.find(x=>x.id===run.id),t=s.t==='tip'?null:target(),f=run.fb,av=avatar(look(T()),205);
  let bub='',act='';
  const cont=(txt='Continue')=>`<button class="big" data-a="next" style="margin-top:auto">${txt}</button>`;
  const result=()=>f.self?`<div class="fb"><b>Good, you said it.</b><p class="es" style="font-size:23px;margin-top:6px">${esc(t.es)}</p></div>${hearRow(t.es)}${cont()}`
@@ -183,7 +214,7 @@ function stepView(){
  const painted=()=>f&&!f.self?paint(t.key,t.es,f.hit):esc(t.es);
  if(s.t==='tip'){bub=`<p class="es">${esc(l.t)}</p><p style="margin-top:8px;text-align:left">${esc(R(l.tip))}</p>${l.note?`<p style="margin-top:8px;text-align:left">${esc(R(l.note))}</p>`:''}`;act=cont('Start speaking')}
  if(s.t==='say'){bub=`<p class="es">${painted()}</p><p class="soft">${esc(t.en)}</p>`;act=f?result():`<p class="c"><b>Listen, then repeat</b></p>${hearRow(t.es)}${micBox()}`}
- if(s.t==='recall'){bub=f||run.peek?`<p class="es">${painted()}</p><p class="soft">${esc(t.en)}</p>`:`<p class="soft">Say it in Spanish</p><p class="es">${esc(t.en)}</p>`;act=f?result():`${micBox('Tap, then say it from memory')}<button class="txt" data-a="peek">${run.peek?'Hear it again':'Show me'}</button>`}
+ if(s.t==='recall'){bub=f||run.peek?`<p class="es">${painted()}</p><p class="soft">${esc(t.en)}</p>`:`<p class="soft">Say it in Spanish</p><p class="es">${esc(t.en)}</p>`;act=f?result():`${OWN&&!S.ear?micBox():micBox('Tap, then say it from memory')}<button class="txt" data-a="peek">${run.peek?'Hear it again':'Show me'}</button>`}
  if(s.t==='talk'){bub=`<p class="es">${esc(t.line.es)}</p><p class="soft">${esc(t.line.en)}</p>`;act=f?`<p class="es c" style="font-size:24px">${f.self?'':painted().replaceAll('w y','w').replaceAll('w n"','w" style="text-decoration:underline wavy var(--bad)"')}</p>${result()}`:`<div class="c"><p class="soft">Your turn. Answer:</p><p class="es" style="font-size:22px;font-weight:600">${run.peek?esc(t.es):'“'+esc(t.en)+'”'}</p></div>${micBox()}<div class="row" style="justify-content:center"><button class="txt" data-a="peek">${run.peek?'Hear it':'Show me in Spanish'}</button><button class="txt" data-a="say" data-v="${esc(t.line.es)}">Hear the question</button></div>`}
  if(s.t==='pick'){run.opts||={};const o=run.opts[run.i]||=shuffle([t.en,...shuffle(l.p.map(x=>split(x).en).filter(x=>x!==t.en)).slice(0,2)]);bub=`<p class="soft">What does this mean?</p><p class="es">${run.pick!=null?esc(t.es):'Listen…'}</p>`;act=hearRow(t.es)+`<div style="display:grid;gap:10px">${o.map((x,i)=>`<button class="opt ${run.pick==null?'':x===t.en?'y':i===run.pick?'n':''}" data-a="opt" data-v="${i}" ${run.pick!=null?'disabled':''}>${esc(x)}</button>`).join('')}</div>${run.pick!=null?cont():''}`}
  if(s.t==='order'){const w=t.es.split(' ');run.ord||={mix:shuffle(w.map((_,i)=>i)),got:[]};const g=run.ord.got,full=g.length===w.length,ok=full&&g.map(i=>w[i]).join(' ')===w.join(' ');bub=`<p class="soft">Build the sentence, then say it</p><p class="es">${f?painted():esc(t.en)}</p>`;
@@ -192,7 +223,7 @@ function stepView(){
  return`<div class="run"><div class="stage">${top(run.i/run.steps.length*100)}<div class="wrap" style="padding-top:0;padding-bottom:0">${av}<div class="bubble">${bub}</div></div></div><div class="act">${act}</div></div>`}
 function heard(r){const s=run.steps[run.i],t=target();
  if(r.self){run.fb={self:true};run.res.push({es:t.es,en:t.en,s:null});bump(false);if(s.p)grade(s.p,!run.peek)}
- else{const b=best(t.key,r.alts),ok=b.score>=.75;run.fb={...b,s:b.score,ok,yes:T().yes[Math.random()*3|0]};run.res=run.res.filter(x=>!(x.at===run.i));run.res.push({es:t.es,en:t.en,s:b.score,at:run.i});bump(ok);if(s.p)grade(s.p,ok&&!run.peek)}
+ else{const b=judge(t.key,r),ok=b.score>=.75;run.fb={...b,s:b.score,ok,yes:T().yes[Math.random()*3|0]};run.res=run.res.filter(x=>!(x.at===run.i));run.res.push({es:t.es,en:t.en,s:b.score,at:run.i});bump(ok);if(s.p)grade(s.p,ok&&!run.peek)}
  keep();draw();if(run.fb.self||!run.fb.ok)say(t.es,{slow:.85})}
 
 /* ---------- conversations ---------- */
@@ -201,7 +232,7 @@ function startScene(k){run={kind:'scene',k,i:0,msgs:[],res:[],hints:true};tutorT
 const scene=()=>SCENES.find(c=>c.k===run.k);
 function tutorTurn(){const c=scene(),t=c.turns[run.i];if(t){const m=split(t[0]);run.msgs.push({who:'t',es:m.es,en:m.en});keep();draw();say(m.es)}else{const r=run.res.filter(x=>x!=null);S.scenes[run.k]=r.length?Math.round(r.reduce((a,b)=>a+b,0)/r.length*100):100;run.over=true;save();forget();draw();say(T().yes[0])}}
 function sceneHeard(r){const o=scene().turns[run.i][1].map(x=>split(x)),said=r.alts?.[0]||'';let hit=null;
- if(r.self){hit={...o[0],s:null};}else{const b=o.map(x=>({x,b:best(x.key,r.alts)})).sort((a,b)=>b.b.score-a.b.score)[0];if(b.b.score>=.6)hit={...b.x,s:b.b.score};else{bump(false);run.miss=said;draw();return say(b.x.es,{slow:.85})}}
+ if(r.self){hit={...o[0],s:null};}else{const b=o.map((x,i)=>({x,b:judge(x.key,r,i)})).sort((a,b)=>b.b.score-a.b.score)[0];if(b.b.score>=.6)hit={...b.x,s:b.b.score};else{bump(false);run.miss=said;draw();return say(b.x.es,{slow:.85})}}
  bump(hit.s==null?false:hit.s>=.75);run.miss=null;run.res.push(hit.s);const fix=hit.s!=null&&hit.s<.99?hit.es:'';run.msgs.push({who:'u',es:r.self?hit.es:said,fix,en:hit.en});run.i++;draw();setTimeout(()=>run?.kind==='scene'&&tutorTurn(),500)}
 function startFree(topic){run={kind:'free',topic,msgs:[],turns:0};askClaude()}
 async function askClaude(){const me=run,t=T();run.busy=true;run.err='';draw();
@@ -216,11 +247,11 @@ function freeHeard(r){if(r.self)return toast('Say or type your answer so your in
 function chatView(){const sc=run.kind==='scene',c=sc?scene():null,pct=sc?Math.min(100,run.i/c.turns.length*100):Math.min(100,run.turns*10);
  const ideas=sc&&!run.over?c.turns[run.i]?.[1].map(x=>split(x)):(run.ideas||[]).map(x=>{const[a,b]=x.split('|');return{es:a,en:b||''}});
  const waiting=run.busy||(sc&&!run.over&&run.msgs.at(-1)?.who==='u');if(!waiting&&!run.over&&!run.err)onHeard=sc?sceneHeard:freeHeard;
- return`<div class="run"><div class="stage" style="padding-bottom:0">${top(pct)}<div class="wrap" style="padding:0 18px;display:flex;align-items:end;gap:14px">${avatar(look(T()),104).replace('margin','')}<div style="flex:1;padding-bottom:14px"><h2>${esc(sc?c.t:run.topic)}</h2><p class="small">${esc(sc?c.en:'With '+T().n)}</p></div></div></div>
+ return`<div class="run"><div class="stage" style="padding-bottom:0">${top(pct)}<div class="wrap" style="padding:0 18px;display:flex;align-items:end;gap:14px">${avatar(look(T()),124).replace('margin','')}<div style="flex:1;padding-bottom:14px"><h2>${esc(sc?c.t:run.topic)}</h2><p class="small">${esc(sc?c.en:'With '+T().n)}</p></div></div></div>
  <div class="act" id="log">${run.msgs.map(m=>m.who==='t'?`<div class="msg t"><p class="es">${esc(m.es)}</p>${m.show?`<p class="small soft">${esc(m.en)}</p>`:''}<button data-a="say" data-v="${esc(m.es)}">Hear it</button><button data-a="tr" data-v="${run.msgs.indexOf(m)}">${m.show?'Hide English':'English'}</button></div>`:`<div class="msg u"><p class="es">${esc(m.es)}</p>${m.fix?`<div class="fix"><b>Better:</b> ${esc(m.fix)}${m.why?`<br>${esc(m.why)}`:''}</div>`:''}</div>`).join('')}
  ${run.busy?`<p class="soft" aria-live="polite">${esc(T().n)} is thinking…</p>`:''}${run.err?`<div class="fb n"><b>${esc(run.err)}</b></div><button class="alt" data-a="refree">Try again</button>`:''}
  ${run.over?`<div class="fb y"><b>${T().yes[1]} You held a whole conversation in Spanish.</b><p style="margin-top:4px">${esc(T().n)} understood ${S.scenes[run.k]}% of your words.</p></div><button class="big" data-a="tab" data-v="talk">Done</button><button class="alt" data-a="scene" data-v="${run.k}">Do it again</button>`:''}
- ${onHeard?`<div style="margin-top:auto">${run.miss!=null&&sc?`<p class="c" style="margin-bottom:10px">I heard “${esc(run.miss)}”. Try one of these:</p>`:''}${ideas?.length?`<div style="display:grid;gap:8px;margin-bottom:12px">${ideas.map(x=>`<button class="opt" data-a="say" data-v="${esc(x.es)}"><span class="es" style="font-size:18px;font-weight:600">${esc(x.es)}</span><br><span class="small soft">${esc(x.en)}</span></button>`).join('')}</div>`:''}${micBox(sc?'Tap, then say one of these':'Tap and say anything')}</div>`:''}</div></div>`}
+ ${onHeard?`<div style="margin-top:auto">${run.miss!=null&&sc?`<p class="c" style="margin-bottom:10px">I heard “${esc(run.miss)}”. Try one of these:</p>`:''}${ideas?.length?`<div style="display:grid;gap:8px;margin-bottom:12px">${ideas.map(x=>`<button class="opt" data-a="say" data-v="${esc(x.es)}"><span class="es" style="font-size:18px;font-weight:600">${esc(x.es)}</span><br><span class="small soft">${esc(x.en)}</span></button>`).join('')}</div>`:''}${OWN&&!S.ear?micBox():micBox(sc?'Tap, then say one of these':'Tap and say anything')}</div>`:''}</div></div>`}
 
 /* ---------- actions ---------- */
 const setLook=f=>{const t=T(),l=JSON.parse(JSON.stringify(look(t)));f(l);S.looks[t.k]=l;save();const y=scrollY;draw();scrollTo(0,y)};
@@ -244,7 +275,7 @@ const A={
  wipe(){if(!wipe){wipe=true;const y=scrollY;draw();scrollTo(0,y);setTimeout(()=>{wipe=false},5000);return}wipe=false;S=fresh();save();forget();view='learn';draw();scrollTo(0,0)}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a]?.(b.dataset.v,b)});
 document.addEventListener('submit',e=>{e.preventDefault();if(e.target.dataset.f==='typed'){const v=$('#typed').value.trim();if(v)onHeard?.({alts:[v]})}});
-document.addEventListener('input',e=>{const t=e.target,v=()=>S.voice[S.tutor]||(S.voice[S.tutor]={});if(t.id==='nm'){S.name=t.value.trim();save()}if(t.id==='q')$('#book').innerHTML=book(t.value);if(t.id==='vrate'){v().rate=+t.value;save()}if(t.id==='vpitch'){v().pitch=+t.value;save()}if(t.id==='vsel'){v().uri=t.value;save()}});
+document.addEventListener('input',e=>{const t=e.target,v=()=>S.voice[S.tutor]||(S.voice[S.tutor]={});if(t.id==='nm'){S.name=t.value.trim();save()}if(t.id==='typed'&&run&&onHeard){clearTimeout(window._ty);const v=t.value.trim(),k=run.kind==='scene'?scene().turns[run.i][1].map(x=>split(x).key):run.kind==='free'?[]:[target().key];if(v&&k.some(x=>best(x,[v]).score===1))window._ty=setTimeout(()=>onHeard?.({alts:[v]}),650)}if(t.id==='q')$('#book').innerHTML=book(t.value);if(t.id==='vrate'){v().rate=+t.value;save()}if(t.id==='vpitch'){v().pitch=+t.value;save()}if(t.id==='vsel'){v().uri=t.value;save()}});
 document.addEventListener('change',e=>{if(['vsel','vrate','vpitch'].includes(e.target.id))A.hear()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){hush();if(!IOS)finishNow?.()}});
 
@@ -259,5 +290,7 @@ if(IN_CLAUDE){const born=S.updated;
   if(s.exists){const o=JSON.parse(s.data().json);S=born?merge(S,adopt(o)):merge({...S,updated:0},adopt(o))}
   cloud=ref;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(S.updated>0)save();quiet()}catch(e){}})()}
 else if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+window.redraw3d=()=>{if(!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)&&!finishNow){const y=scrollY;draw();scrollTo(0,y)}else setTimeout(window.redraw3d,1500)};start3d();
+if(OWN&&S.ear)ownEar.load().catch(()=>{});
 window.__p={LES,split,SCENES,align,best,get S(){return S},get run(){return run}};
 }
