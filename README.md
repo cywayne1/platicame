@@ -32,7 +32,7 @@ Recent iOS versions have a Safari bug (WebKit 321436) where the browser's speech
 
 - `lessons.js`: units, phrases and role-plays. Each line is `Spanish|English`. The `SPAIN` list at the end holds the Spain version of any line that differs.
 - `avatar.js`: the instructors, their looks, default voices and rooms.
-- `human.js` and `human/`: the 3D people, their hair, movement and lip-sync.
+- `human.js` and `cast/`: the 3D characters, their hair, gestures and lip-sync.
 - `app.js`: lessons, scoring, review schedule and screens.
 - `sw.js`: raise the cache number after any edit so phones pick it up.
 
@@ -41,6 +41,6 @@ There is no build step. To try it on a computer, run `python3 -m http.server` he
 ## Credits
 
 - App code: MIT licence.
-- 3D human: made with MPFB and MakeHuman assets, CC0. The rigged model comes from the TalkingHead project's `mpfb.glb`, CC0.
+- 3D human: made with MPFB and MakeHuman assets, CC0, restyled for this app. The rigged model comes from the TalkingHead project's `mpfb.glb`, CC0.
 - three.js: MIT licence.
 - Speech: OpenAI Whisper, MIT licence, through Hugging Face Transformers.js, Apache 2.0.

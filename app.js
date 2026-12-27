@@ -114,7 +114,7 @@ async function record(onLevel){const AC=window.AudioContext||window.webkitAudioC
 const phrasesNow=()=>run?.kind==='scene'?scene().turns[run.i][1].map(x=>split(x).es):run?.kind==='free'?[]:[target().es];
 async function ownListen(){hush();const L=t=>{const l=$('#live');if(l){delete l.dataset.wait;l.textContent=t}};
  if(!ownEar.ready){const l=$('#live');if(l){l.dataset.wait=1;l.textContent='Getting ready, first time only…'}try{await ownEar.load()}catch(e){return{alts:[],err:'own'}}L('Ready. Tap the microphone and speak');return{alts:[],err:'ready'}}
- const b=$('#micb');b?.classList.add('on');L('Speak now…');const r=await record(v=>{const m=$('#micb');if(m)m.style.transform=`scale(${1+v*.22})`});if(b){b.classList.remove('on');b.style.transform=''}if(r.err)return{alts:[],err:r.err};L('Checking what you said…');
+ const b=$('#micb');b?.classList.add('on');L('Speak now…');H3.live?.act('listen');const r=await record(v=>{const m=$('#micb');if(m)m.style.transform=`scale(${1+v*.22})`});if(b){b.classList.remove('on');b.style.transform=''}if(r.err)return{alts:[],err:r.err};H3.live?.act('calm');L('Checking what you said…');
  const h=await ownEar.hear(r.pcm,phrasesNow());return{alts:h.text?[h.text]:[],fits:h.fits,err:h.text?'':'no-speech'}}
 /* Turn the listener's word-by-word fit into the same result as the browser's recognizer. */
 const wordOk=x=>(x.a-x.q)/x.n>=.9||(x.a/x.n>-.35&&x.a-x.q>-.3);
@@ -129,7 +129,7 @@ const micBox=(hint=OWN&&!S.ear?'Tap to switch on listening. First time only: an 
  :`<div class="c"><button class="mic" data-a="mic" id="micb" aria-label="Speak">${ic('mic')}</button><p id="live" aria-live="polite" class="soft">${hint}</p><button class="txt" data-a="typeon">Mic not working? Use the keyboard</button></div>`;
 async function doMic(){if(finishNow){finishNow();return}
  if(OWN){if(busyMic||!onHeard)return;busyMic=true;keep();const cb=onHeard,r=await ownListen();busyMic=false;if(cb!==onHeard)return;if(r.alts.length)return cb(r);const l=$('#live');if(r.err==='ready')return;if(r.err==='no-speech'){if(l)l.textContent='I didn’t hear anything. Tap and try again.';return}typing=true;if(r.err==='not-allowed')micWhy='';draw();return toast(r.err==='not-allowed'?'The microphone is blocked. In Safari, tap the page menu beside the address, then Website Settings, and allow the microphone.':'Listening couldn’t start on this phone. The keyboard microphone works here.')}if(busyMic||!onHeard)return;busyMic=true;keep();if(!IOS)$('#micb')?.classList.add('on');const l=$('#live');if(l)l.textContent=IOS?'Wait for “Dime”, then speak':'Listening… tap again when you finish';
- const cb=onHeard,r=await listen(t=>{const l=$('#live');if(l)l.textContent=t},()=>{$('#micb')?.classList.add('on');if(IOS){const l=$('#live');if(l)l.textContent='Speak now…'}});busyMic=false;if(cb!==onHeard)return;$('#micb')?.classList.remove('on');
+ H3.live?.act('listen');const cb=onHeard,r=await listen(t=>{const l=$('#live');if(l)l.textContent=t},()=>{$('#micb')?.classList.add('on');if(IOS){const l=$('#live');if(l)l.textContent='Speak now…'}});busyMic=false;if(cb!==onHeard)return;$('#micb')?.classList.remove('on');H3.live?.act('calm');
  if(r.alts.length)return cb(r);
  if(r.err==='deaf'&&++deaf>1){typing=true;draw();return toast('Your iPhone’s microphone is stuck. Use the keyboard microphone for now. To fix it, close Safari completely and open it again.')}
  if(['not-allowed','service-not-allowed','audio-capture','network','language-not-supported'].includes(r.err)){mic='off';micWhy=r.err==='network'?'Speech checking needs an internet connection.':'The microphone isn’t available here.';draw()}
@@ -144,13 +144,13 @@ function draw(){onHeard=null;const full=run||!S.on;nav.hidden=full;
  app.innerHTML=!S.on?welcome():run?(run.kind==='scene'||run.kind==='free'?chatView():stepView()):V[view]();
  for(const e of app.querySelectorAll('.stage'))if(e.querySelector('.av'))e.style.backgroundImage=room(T().k);mount3d();const b=$('#log');if(b)window.scrollTo(0,document.body.scrollHeight)}
 const go=v=>{view=v;run=null;hush();forget();draw();scrollTo(0,0)};
-const stage=(inner,w=250)=>`<div class="stage">${FLAGS}<div class="wrap" style="padding-top:0;padding-bottom:22px">${avatar(look(T()),w)}${inner}</div></div>`;
+const stage=(inner,w=380)=>`<div class="stage">${FLAGS}<div class="wrap" style="padding-top:0;padding-bottom:22px">${avatar(look(T()),w)}${inner}</div></div>`;
 const seg=(a,cur,opts)=>`<div class="seg">${opts.map(([v,t])=>`<button data-a="${a}" data-v="${v}" aria-pressed="${String(v)===String(cur)}">${t}</button>`).join('')}</div>`;
 const regionPick=()=>seg('region',S.region,[['es','Spain'],['la','Latin America']]);
 const people=()=>{const g=f=>cards(TUTORS.filter(f)),es=`<h3 style="margin-top:18px">From Spain</h3>${g(inSpain)}`,la=`<h3 style="margin-top:22px">From Latin America</h3>${g(t=>!inSpain(t))}`;return S.region==='es'?es+la:la+es};
 const cards=a=>`<div class="people">${a.map(t=>`<button class="person" data-a="tutor" data-v="${t.k}" aria-pressed="${t.k===S.tutor}">${avatar(look(t),108,'still')}<b>${t.n}</b>${t.from}<br><span class="soft">${t.about}</span></button>`).join('')}</div>`;
 
-function welcome(){return stage(`<h1 class="c">Speak Spanish today</h1><p class="c" style="margin-top:6px">Your first words come out loud, two minutes from now.</p>`,250)+
+function welcome(){return stage(`<h1 class="c">Speak Spanish today</h1><p class="c" style="margin-top:6px">Your first words come out loud, two minutes from now.</p>`,380)+
  `<div class="wrap"><h2>Which Spanish?</h2><p class="soft" style="margin:4px 0 12px">This sets the words you learn, how you say “you all”, and the role-plays.</p>${regionPick()}<h2 style="margin-top:28px">Choose your instructor</h2><p class="soft">Tap one to hear them. You can change their look and voice later.</p>${people()}
  <label class="f" for="nm">Your first name</label><input type="text" id="nm" autocomplete="given-name" maxlength="24" value="${esc(S.name)}">
  <h3 style="margin:22px 0 8px">How much a day?</h3>${seg('daily',S.daily,[[5,'5 phrases'],[10,'10 phrases'],[20,'20 phrases'],[40,'40 phrases']])}
@@ -169,7 +169,7 @@ review(){const d=due(),known=Object.keys(S.srs).filter(phrase);
  <div class="wrap"><h2>Phrasebook</h2><label class="f" for="q">Search Spanish or English</label><input type="text" id="q" autocomplete="off"><div id="book" style="margin-top:10px">${book('')}</div></div>`},
 coach(){const t=T(),l=look(t),v=S.voice[t.k]||{},cur=v.uri||'',sw=(k,arr)=>`<div class="sw">${arr.map((c,i)=>`<button data-a="look" data-k="${k}" data-v="${i}" aria-pressed="${l[k]===i}" aria-label="${k} ${i+1}" style="background:${c}"></button>`).join('')}</div>`;
  const opts=[['',`Best match for ${t.n}`],...voices.map(x=>[x.voiceURI,`${x.name.replace(/\s*\(.*?\)/g,'')} (${x.lang.replace('_','-')})`]),...(tts?CV.map(c=>['c:'+c,`Claude voice: ${c}`]):[])];
- return stage(`<h1 class="c">${esc(t.n)}</h1><p class="c">${esc(t.from)}. ${esc(t.about)}.</p><button class="big" data-a="hear" style="margin-top:16px">Hear ${esc(t.n)}</button>`,270)+
+ return stage(`<h1 class="c">${esc(t.n)}</h1><p class="c">${esc(t.from)}. ${esc(t.about)}.</p><button class="big" data-a="hear" style="margin-top:16px">Hear ${esc(t.n)}</button>`,400)+
  `<div class="wrap"><h2>Which Spanish?</h2><p class="soft" style="margin:4px 0 12px">This sets the words you learn, how you say “you all”, and the role-plays. Your instructor sets the accent.</p>${regionPick()}<h2 style="margin-top:30px">Instructor</h2>${people()}
  <h2 style="margin-top:34px">Voice</h2><label class="f" for="vsel">Speaker and accent</label><select id="vsel">${opts.map(([k,n])=>`<option value="${esc(k)}" ${k===cur?'selected':''}>${esc(n)}</option>`).join('')}</select>
  ${voices.length?'':'<p class="small soft" style="margin-top:8px">Your phone hasn’t listed any Spanish voices. You can add them in your phone’s text-to-speech settings.</p>'}
@@ -198,15 +198,15 @@ function startReview(){let k=due();if(!k.length)k=shuffle(Object.keys(S.srs).fil
 const target=()=>{const s=run.steps[run.i];if(s.t==='talk'){const c=LES.find(l=>l.id===run.id).chat[s.c];return{...split(c[1]),line:split(c[0])}}return phrase(s.p)};
 const autoplay=()=>{const s=run?.steps?.[run.i];if(!s)return;if(['say','pick'].includes(s.t))say(target().es);if(s.t==='talk')say(target().line.es)};
 function next(d=1){run.i+=d;run.fb=null;run.pick=null;run.ord=null;run.peek=false;hush();keep();draw();scrollTo(0,0);if(run.i<run.steps.length)autoplay();else finish()}
-function finish(){const r=run.res.filter(x=>x.s!=null),avg=r.length?Math.round(r.reduce((a,x)=>a+x.s,0)/r.length*100):100;run.avg=avg;if(run.kind==='lesson')S.done[run.id]=Math.max(avg,S.done[run.id]||0);save();forget();draw();say(T().yes[0])}
+function finish(){const r=run.res.filter(x=>x.s!=null),avg=r.length?Math.round(r.reduce((a,x)=>a+x.s,0)/r.length*100):100;run.avg=avg;if(run.kind==='lesson')S.done[run.id]=Math.max(avg,S.done[run.id]||0);save();forget();draw();H3.live?.act('wave');say(T().yes[0])}
 const top=pct=>`<div class="top"><button data-a="quit" aria-label="Close">${ic('x')}</button><div class="bar" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div></div>`;
 const hearRow=(txt,slow=true)=>`<div class="row" style="justify-content:center"><button class="alt row" data-a="say" data-v="${esc(txt)}">Hear it</button>${slow?`<button class="alt" data-a="slow" data-v="${esc(txt)}">Slower</button>`:''}</div>`;
 function stepView(){
  if(run.i>=run.steps.length){const bad=[...new Map(run.res.filter(x=>x.s!=null&&x.s<.75).map(x=>[x.es,x])).values()];
-  return`<div class="run"><div class="stage">${FLAGS}<div class="wrap c" style="padding-top:0">${avatar(look(T()),230)}<h1>${T().yes[0]}</h1><p style="margin-top:6px">${esc(T().n)} understood ${run.avg}% of what you said, across ${run.res.length} turns.</p></div></div><div class="act">
+  return`<div class="run"><div class="stage">${FLAGS}<div class="wrap c" style="padding-top:0">${avatar(look(T()),340)}<h1>${T().yes[0]}</h1><p style="margin-top:6px">${esc(T().n)} understood ${run.avg}% of what you said, across ${run.res.length} turns.</p></div></div><div class="act">
   ${bad.length?`<h2>Say these once more</h2>${bad.map(x=>`<div class="phr"><button data-a="say" data-v="${esc(x.es)}" aria-label="Hear it">${ic('play')}</button><div><p class="es" style="font-size:19px;font-weight:600">${esc(x.es)}</p><p class="small soft">${esc(x.en)}</p></div></div>`).join('')}`:'<p class="c soft">Every phrase came through clearly. They’ll return in Review so they stick.</p>'}
   <button class="big" data-a="tab" data-v="${run.kind==='review'?'review':'learn'}" style="margin-top:auto">Done</button>${run.kind==='lesson'?`<button class="alt" data-a="again">Repeat this lesson</button>`:''}</div></div>`}
- const s=run.steps[run.i],l=LES.find(x=>x.id===run.id),t=s.t==='tip'?null:target(),f=run.fb,av=avatar(look(T()),205);
+ const s=run.steps[run.i],l=LES.find(x=>x.id===run.id),t=s.t==='tip'?null:target(),f=run.fb,av=avatar(look(T()),300);
  let bub='',act='';
  const cont=(txt='Continue')=>`<button class="big" data-a="next" style="margin-top:auto">${txt}</button>`;
  const result=()=>f.self?`<div class="fb"><b>Good, you said it.</b><p class="es" style="font-size:23px;margin-top:6px">${esc(t.es)}</p></div>${hearRow(t.es)}${cont()}`
@@ -224,7 +224,7 @@ function stepView(){
 function heard(r){const s=run.steps[run.i],t=target();
  if(r.self){run.fb={self:true};run.res.push({es:t.es,en:t.en,s:null});bump(false);if(s.p)grade(s.p,!run.peek)}
  else{const b=judge(t.key,r),ok=b.score>=.75;run.fb={...b,s:b.score,ok,yes:T().yes[Math.random()*3|0]};run.res=run.res.filter(x=>!(x.at===run.i));run.res.push({es:t.es,en:t.en,s:b.score,at:run.i});bump(ok);if(s.p)grade(s.p,ok&&!run.peek)}
- keep();draw();if(run.fb.self||!run.fb.ok)say(t.es,{slow:.85})}
+ keep();draw();H3.live?.act(run.fb.self||run.fb.ok?(Math.random()<.6?'yes':'tip'):'hmm');if(run.fb.self||!run.fb.ok)say(t.es,{slow:.85})}
 
 /* ---------- conversations ---------- */
 let sample=null;
@@ -233,7 +233,7 @@ const scene=()=>SCENES.find(c=>c.k===run.k);
 function tutorTurn(){const c=scene(),t=c.turns[run.i];if(t){const m=split(t[0]);run.msgs.push({who:'t',es:m.es,en:m.en});keep();draw();say(m.es)}else{const r=run.res.filter(x=>x!=null);S.scenes[run.k]=r.length?Math.round(r.reduce((a,b)=>a+b,0)/r.length*100):100;run.over=true;save();forget();draw();say(T().yes[0])}}
 function sceneHeard(r){const o=scene().turns[run.i][1].map(x=>split(x)),said=r.alts?.[0]||'';let hit=null;
  if(r.self){hit={...o[0],s:null};}else{const b=o.map((x,i)=>({x,b:judge(x.key,r,i)})).sort((a,b)=>b.b.score-a.b.score)[0];if(b.b.score>=.6)hit={...b.x,s:b.b.score};else{bump(false);run.miss=said;draw();return say(b.x.es,{slow:.85})}}
- bump(hit.s==null?false:hit.s>=.75);run.miss=null;run.res.push(hit.s);const fix=hit.s!=null&&hit.s<.99?hit.es:'';run.msgs.push({who:'u',es:r.self?hit.es:said,fix,en:hit.en});run.i++;draw();setTimeout(()=>run?.kind==='scene'&&tutorTurn(),500)}
+ bump(hit.s==null?false:hit.s>=.75);H3.live?.act('yes');run.miss=null;run.res.push(hit.s);const fix=hit.s!=null&&hit.s<.99?hit.es:'';run.msgs.push({who:'u',es:r.self?hit.es:said,fix,en:hit.en});run.i++;draw();setTimeout(()=>run?.kind==='scene'&&tutorTurn(),500)}
 function startFree(topic){run={kind:'free',topic,msgs:[],turns:0};askClaude()}
 async function askClaude(){const me=run,t=T();run.busy=true;run.err='';draw();
  const lvl=Object.keys(S.done).length,sys=`You are ${t.n}, a Spanish instructor from ${t.from} (${t.about.toLowerCase()}) talking aloud with ${name()}, a learner who has finished ${lvl} of ${LES.length} beginner lessons. Topic: ${run.topic}. ${S.region==='es'?'Use the Spanish of Spain: its vocabulary, vosotros for groups of friends, and the present perfect for today. Never use Latin American words.':'Use Latin American Spanish, with ustedes for groups. Never use vosotros.'} Keep each reply to one or two short sentences a learner at that level can follow, always end with one easy question, and stay in character. The learner's lines come from speech recognition, so ignore punctuation, capitals and accents. If the learner writes English or mixes it in, put the natural Spanish for what they meant in "fix". If their Spanish has a real mistake, put the corrected sentence in "fix" and a short plain-English reason in "why". Otherwise leave both empty.
@@ -291,6 +291,7 @@ if(IN_CLAUDE){const born=S.updated;
   cloud=ref;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(S.updated>0)save();quiet()}catch(e){}})()}
 else if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 window.redraw3d=()=>{if(!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)&&!finishNow){const y=scrollY;draw();scrollTo(0,y)}else setTimeout(window.redraw3d,1500)};start3d();
+addEventListener('resize',()=>{if(H3.live)mount3d()});
 if(OWN&&S.ear)ownEar.load().catch(()=>{});
 window.__p={LES,split,SCENES,align,best,get S(){return S},get run(){return run}};
 }
